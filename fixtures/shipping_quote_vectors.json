@@ -14,7 +14,11 @@
     "deliveryLocationId."
   ],
   "prices": {
-    "oneRateCents": { "small": 1955, "medium": 2435, "large": 3000 }
+    "oneRateCents": {
+      "small": 1955,
+      "medium": 2435,
+      "large": 3000
+    }
   },
   "presets": {
     "bc14": {
@@ -45,10 +49,19 @@
   "cases": [
     {
       "name": "single destination, one small box",
-      "lines": [{ "packagingPresetId": "bc14", "quantity": 500 }],
+      "lines": [
+        {
+          "packagingPresetId": "bc14",
+          "quantity": 500
+        }
+      ],
       "expect": {
         "destinations": [
-          { "key": "__order_default__", "cents": 1955, "gap": null }
+          {
+            "key": "__order_default__",
+            "cents": 1955,
+            "gap": null
+          }
         ],
         "pricedCents": 1955,
         "isComplete": true,
@@ -56,18 +69,28 @@
       }
     },
     {
-      "name": "two lines to the same default destination share a plan",
+      "name": "two lines sharing a preset pool into one box",
       "lines": [
-        { "packagingPresetId": "bc14", "quantity": 500 },
-        { "packagingPresetId": "bc14", "quantity": 500 }
+        {
+          "packagingPresetId": "bc14",
+          "quantity": 500
+        },
+        {
+          "packagingPresetId": "bc14",
+          "quantity": 500
+        }
       ],
       "expect": {
         "destinations": [
-          { "key": "__order_default__", "cents": 3910, "gap": null }
+          {
+            "key": "__order_default__",
+            "cents": 1955,
+            "gap": null
+          }
         ],
-        "pricedCents": 3910,
+        "pricedCents": 1955,
         "isComplete": true,
-        "boxCount": 2
+        "boxCount": 1
       }
     },
     {
@@ -86,8 +109,16 @@
       ],
       "expect": {
         "destinations": [
-          { "key": "loc-a", "cents": 1955, "gap": null },
-          { "key": "loc-b", "cents": 3000, "gap": null }
+          {
+            "key": "loc-a",
+            "cents": 1955,
+            "gap": null
+          },
+          {
+            "key": "loc-b",
+            "cents": 3000,
+            "gap": null
+          }
         ],
         "pricedCents": 4955,
         "isComplete": true,
@@ -102,22 +133,40 @@
           "quantity": 500,
           "deliveryLocationId": "loc-a"
         },
-        { "packagingPresetId": "bc14", "quantity": 500 },
-        { "packagingPresetId": "bc14", "quantity": 500 }
+        {
+          "packagingPresetId": "bc14",
+          "quantity": 500
+        },
+        {
+          "packagingPresetId": "bc14",
+          "quantity": 500
+        }
       ],
       "expect": {
         "destinations": [
-          { "key": "loc-a", "cents": 1955, "gap": null },
-          { "key": "__order_default__", "cents": 3910, "gap": null }
+          {
+            "key": "loc-a",
+            "cents": 1955,
+            "gap": null
+          },
+          {
+            "key": "__order_default__",
+            "cents": 1955,
+            "gap": null
+          }
         ],
-        "pricedCents": 5865,
+        "pricedCents": 3910,
         "isComplete": true,
-        "boxCount": 3
+        "boxCount": 2
       }
     },
     {
       "name": "unlinked product is a productNotConfigured gap, not a silent flat charge",
-      "lines": [{ "quantity": 500 }],
+      "lines": [
+        {
+          "quantity": 500
+        }
+      ],
       "expect": {
         "destinations": [
           {
@@ -133,7 +182,12 @@
     },
     {
       "name": "deleted preset also reads as productNotConfigured",
-      "lines": [{ "packagingPresetId": "ghost", "quantity": 500 }],
+      "lines": [
+        {
+          "packagingPresetId": "ghost",
+          "quantity": 500
+        }
+      ],
       "expect": {
         "destinations": [
           {
@@ -149,7 +203,12 @@
     },
     {
       "name": "incomplete preset is presetIncomplete",
-      "lines": [{ "packagingPresetId": "noWeight", "quantity": 500 }],
+      "lines": [
+        {
+          "packagingPresetId": "noWeight",
+          "quantity": 500
+        }
+      ],
       "expect": {
         "destinations": [
           {
@@ -165,10 +224,19 @@
     },
     {
       "name": "own-packaging piece is ownPackaging, needing a Ground quote",
-      "lines": [{ "packagingPresetId": "banner", "quantity": 2 }],
+      "lines": [
+        {
+          "packagingPresetId": "banner",
+          "quantity": 2
+        }
+      ],
       "expect": {
         "destinations": [
-          { "key": "__order_default__", "cents": 0, "gap": "ownPackaging" }
+          {
+            "key": "__order_default__",
+            "cents": 0,
+            "gap": "ownPackaging"
+          }
         ],
         "pricedCents": 0,
         "isComplete": false,
@@ -177,7 +245,12 @@
     },
     {
       "name": "huge volume is tooLargeForFlatRate",
-      "lines": [{ "packagingPresetId": "bc14", "quantity": 200000 }],
+      "lines": [
+        {
+          "packagingPresetId": "bc14",
+          "quantity": 200000
+        }
+      ],
       "expect": {
         "destinations": [
           {
@@ -193,8 +266,15 @@
     },
     {
       "name": "no configured rates is ratesNotConfigured, never free shipping",
-      "lines": [{ "packagingPresetId": "bc14", "quantity": 500 }],
-      "prices": { "oneRateCents": {} },
+      "lines": [
+        {
+          "packagingPresetId": "bc14",
+          "quantity": 500
+        }
+      ],
+      "prices": {
+        "oneRateCents": {}
+      },
       "expect": {
         "destinations": [
           {
@@ -210,10 +290,19 @@
     },
     {
       "name": "zero quantity is invalidLine",
-      "lines": [{ "packagingPresetId": "bc14", "quantity": 0 }],
+      "lines": [
+        {
+          "packagingPresetId": "bc14",
+          "quantity": 0
+        }
+      ],
       "expect": {
         "destinations": [
-          { "key": "__order_default__", "cents": 0, "gap": "invalidLine" }
+          {
+            "key": "__order_default__",
+            "cents": 0,
+            "gap": "invalidLine"
+          }
         ],
         "pricedCents": 0,
         "isComplete": false,
@@ -225,7 +314,7 @@
       "_note": [
         "This is the difference between destination-level and order-level",
         "all-or-nothing. A banner going to one address must not stop us pricing",
-        "the business cards going to another — those are separate invoices",
+        "the business cards going to another \u2014 those are separate invoices",
         "with separate delivery jobs."
       ],
       "lines": [
@@ -242,8 +331,16 @@
       ],
       "expect": {
         "destinations": [
-          { "key": "loc-a", "cents": 1955, "gap": null },
-          { "key": "loc-b", "cents": 0, "gap": "ownPackaging" }
+          {
+            "key": "loc-a",
+            "cents": 1955,
+            "gap": null
+          },
+          {
+            "key": "loc-b",
+            "cents": 0,
+            "gap": "ownPackaging"
+          }
         ],
         "pricedCents": 1955,
         "isComplete": false,
@@ -270,7 +367,11 @@
       ],
       "expect": {
         "destinations": [
-          { "key": "loc-a", "cents": 0, "gap": "ownPackaging" }
+          {
+            "key": "loc-a",
+            "cents": 0,
+            "gap": "ownPackaging"
+          }
         ],
         "pricedCents": 0,
         "isComplete": false,

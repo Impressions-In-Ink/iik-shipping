@@ -279,7 +279,33 @@ function planLine(preset, quantity, label, prices, maxBoxes) {
 }
 
 /**
+ * What a pooled box is called on the pack slip. One product keeps its own
+ * name; several products sharing a preset name the first and count the rest,
+ * so the slip reads "Business Card +2 more" rather than a truncated name.
+ *
+ * @param {Array<string>} labels distinct labels, first-appearance order
+ * @return {string}
+ */
+function poolLabel(labels) {
+  if (labels.length === 0) return "";
+  if (labels.length === 1) return labels[0];
+  return `${labels[0]} +${labels.length - 1} more`;
+}
+
+/**
  * Plans the boxes for ONE destination.
+ *
+ * LINES SHARING A PACKAGING PRESET ARE POOLED. Cart lines are how an order is
+ * priced, not how it is packed. Six people's business cards arrive as six
+ * lines of 250; planning each alone bought six small boxes for 1,500 cards
+ * that fit in one. Same preset means the same units-per-box and unit weight,
+ * so summing the quantities and planning once is EXACT — a single-preset
+ * destination behaves exactly as it did before.
+ *
+ * DIFFERENT PRESETS STILL GET THEIR OWN BOXES. Pooling across presets needs a
+ * shared volume model that units-per-box does not provide, and guessing it
+ * risks quoting one box for a shipment the floor must send as two. Deliberate
+ * follow-up, not an oversight.
  *
  * @param {object} args planner input
  * @param {Array<{presetId: ?string, quantity: number, label: ?string}>}
@@ -310,6 +336,11 @@ function planBoxes({lines, presetsById, prices, maxBoxes}) {
   const boxes = [];
   const blockers = new Set();
 
+  // presetId -> {preset, quantity, labels}. A Map preserves insertion order,
+  // matching Dart's LinkedHashMap, so both sides emit boxes in the same order
+  // for the same cart.
+  const pools = new Map();
+
   for (const line of lines) {
     const quantity = typeof line.quantity === "number" ?
       Math.trunc(line.quantity) : 0;
@@ -337,7 +368,18 @@ function planBoxes({lines, presetsById, prices, maxBoxes}) {
       continue;
     }
 
-    const planned = planLine(preset, quantity, line.label, prices || {}, cap);
+    if (!pools.has(presetId)) {
+      pools.set(presetId, {preset, quantity: 0, labels: []});
+    }
+    const pool = pools.get(presetId);
+    pool.quantity += quantity;
+    const label = typeof line.label === "string" ? line.label.trim() : "";
+    if (label !== "" && !pool.labels.includes(label)) pool.labels.push(label);
+  }
+
+  for (const pool of pools.values()) {
+    const planned = planLine(
+        pool.preset, pool.quantity, poolLabel(pool.labels), prices || {}, cap);
     if (planned.blocker !== null) {
       blockers.add(planned.blocker);
       continue;
