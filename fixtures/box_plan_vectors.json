@@ -12,10 +12,14 @@
     "`blockers` uses the shared vocabulary and is sorted by the canonical",
     "blocker order.",
     "",
-    "POOLING: lines sharing a packaging preset are summed and planned once \u2014",
+    "POOLING: lines sharing a packaging preset are summed and planned once —",
     "cart lines are how an order is priced, not how it is packed. Lines with",
     "DIFFERENT presets still get their own boxes. Pooled boxes are emitted in",
-    "first-appearance order of their preset."
+    "first-appearance order of their preset.",
+    "",
+    "EXTRA SMALL BOX: a size is used only when it has BOTH a price and a",
+    "capacity on the preset. The first presets above have no extra small",
+    "capacity, so every case written before it existed still holds."
   ],
   "prices": {
     "oneRateCents": {
@@ -52,7 +56,7 @@
     },
     "noWeight": {
       "id": "noWeight",
-      "name": "Incomplete \u2014 no weight",
+      "name": "Incomplete — no weight",
       "isActive": true,
       "unitsPerSmallBox": 1000,
       "ownPackagingOnly": false
@@ -67,7 +71,7 @@
     },
     "weightCapped": {
       "id": "weightCapped",
-      "name": "Dense stock \u2014 volume claim beats the weight limit",
+      "name": "Dense stock — volume claim beats the weight limit",
       "isActive": true,
       "unitsPerSmallBox": 1000,
       "unitsPerMediumBox": 2000,
@@ -83,6 +87,25 @@
       "unitsPerMediumBox": 1100,
       "unitsPerLargeBox": 1200,
       "weightLbsPerThousand": 5.0,
+      "ownPackagingOnly": false
+    },
+    "bcXsmall": {
+      "id": "bcXsmall",
+      "name": "Business card with an extra small capacity",
+      "isActive": true,
+      "unitsPerXSmallBox": 250,
+      "unitsPerSmallBox": 2000,
+      "unitsPerMediumBox": 4000,
+      "unitsPerLargeBox": 8000,
+      "weightLbsPerThousand": 3.5,
+      "ownPackagingOnly": false
+    },
+    "xsmallHeavy": {
+      "id": "xsmallHeavy",
+      "name": "Dense piece, extra small box only",
+      "isActive": true,
+      "unitsPerXSmallBox": 1000,
+      "weightLbsPerThousand": 100,
       "ownPackagingOnly": false
     }
   },
@@ -285,7 +308,7 @@
       "_note": [
         "At 0.1 lb per unit the 50 lb ceiling allows 500 units in ANY size, so",
         "the weight cap flattens all three capacities to 500. With equal",
-        "capacity the cheapest box must win \u2014 picking large here would",
+        "capacity the cheapest box must win — picking large here would",
         "overcharge the customer by $20 for identical service."
       ],
       "lines": [
@@ -789,6 +812,423 @@
         "blockers": [
           "invalidQuantity"
         ]
+      }
+    },
+    {
+      "name": "250 cards fit one extra small box",
+      "prices": {
+        "oneRateCents": {
+          "xsmall": 1340,
+          "small": 1955,
+          "medium": 2435,
+          "large": 3000
+        }
+      },
+      "lines": [
+        {
+          "presetId": "bcXsmall",
+          "quantity": 250,
+          "label": "Cards"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "xsmall",
+            250
+          ]
+        ],
+        "totalCents": 1340,
+        "blockers": []
+      }
+    },
+    {
+      "name": "one over an extra small box steps up to a small box",
+      "prices": {
+        "oneRateCents": {
+          "xsmall": 1340,
+          "small": 1955,
+          "medium": 2435,
+          "large": 3000
+        }
+      },
+      "lines": [
+        {
+          "presetId": "bcXsmall",
+          "quantity": 251,
+          "label": "Cards"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "small",
+            251
+          ]
+        ],
+        "totalCents": 1955,
+        "blockers": []
+      }
+    },
+    {
+      "name": "two extra small boxes win only when they are cheaper",
+      "prices": {
+        "oneRateCents": {
+          "xsmall": 900,
+          "small": 1955,
+          "medium": 2435,
+          "large": 3000
+        }
+      },
+      "lines": [
+        {
+          "presetId": "bcXsmall",
+          "quantity": 500,
+          "label": "Cards"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "xsmall",
+            250
+          ],
+          [
+            "xsmall",
+            250
+          ]
+        ],
+        "totalCents": 1800,
+        "blockers": []
+      }
+    },
+    {
+      "name": "a big order can finish in an extra small box",
+      "prices": {
+        "oneRateCents": {
+          "xsmall": 480,
+          "small": 1955,
+          "medium": 2436,
+          "large": 3000
+        }
+      },
+      "lines": [
+        {
+          "presetId": "bcXsmall",
+          "quantity": 2100,
+          "label": "Cards"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "small",
+            2000
+          ],
+          [
+            "xsmall",
+            100
+          ]
+        ],
+        "totalCents": 2435,
+        "blockers": []
+      }
+    },
+    {
+      "name": "a tie prefers one bigger box over two boxes",
+      "prices": {
+        "oneRateCents": {
+          "xsmall": 480,
+          "small": 1955,
+          "medium": 2435,
+          "large": 3000
+        }
+      },
+      "lines": [
+        {
+          "presetId": "bcXsmall",
+          "quantity": 2100,
+          "label": "Cards"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "medium",
+            2100
+          ]
+        ],
+        "totalCents": 2435,
+        "blockers": []
+      }
+    },
+    {
+      "name": "an extra small capacity with no extra small price changes nothing",
+      "lines": [
+        {
+          "presetId": "bcXsmall",
+          "quantity": 250,
+          "label": "Cards"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "small",
+            250
+          ]
+        ],
+        "totalCents": 1955,
+        "blockers": []
+      }
+    },
+    {
+      "name": "an extra small price with no capacity changes nothing",
+      "prices": {
+        "oneRateCents": {
+          "xsmall": 1340,
+          "small": 1955,
+          "medium": 2435,
+          "large": 3000
+        }
+      },
+      "lines": [
+        {
+          "presetId": "bc14",
+          "quantity": 250,
+          "label": "Cards"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "small",
+            250
+          ]
+        ],
+        "totalCents": 1955,
+        "blockers": []
+      }
+    },
+    {
+      "name": "the weight cap binds on an extra small box too",
+      "prices": {
+        "oneRateCents": {
+          "xsmall": 1340,
+          "small": 1955,
+          "medium": 2435,
+          "large": 3000
+        }
+      },
+      "lines": [
+        {
+          "presetId": "xsmallHeavy",
+          "quantity": 600,
+          "label": "Cards"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "xsmall",
+            500
+          ],
+          [
+            "xsmall",
+            100
+          ]
+        ],
+        "totalCents": 2680,
+        "blockers": []
+      }
+    }
+  ],
+  "priceChangeCases": [
+    {
+      "name": "a millisecond before the change, today's prices hold",
+      "config": {
+        "oneRateCents": {
+          "xsmall": 1340,
+          "small": 1955,
+          "medium": 2435,
+          "large": 3205
+        },
+        "nextOneRateCents": {
+          "startsAtMs": 1800259200000,
+          "cents": {
+            "xsmall": 1460,
+            "small": 2130,
+            "medium": 2650,
+            "large": 3520
+          }
+        }
+      },
+      "nowMs": 1800259199999,
+      "expect": {
+        "xsmall": 1340,
+        "small": 1955,
+        "medium": 2435,
+        "large": 3205
+      }
+    },
+    {
+      "name": "from the first instant of the change, the new prices apply",
+      "config": {
+        "oneRateCents": {
+          "xsmall": 1340,
+          "small": 1955,
+          "medium": 2435,
+          "large": 3205
+        },
+        "nextOneRateCents": {
+          "startsAtMs": 1800259200000,
+          "cents": {
+            "xsmall": 1460,
+            "small": 2130,
+            "medium": 2650,
+            "large": 3520
+          }
+        }
+      },
+      "nowMs": 1800259200000,
+      "expect": {
+        "xsmall": 1460,
+        "small": 2130,
+        "medium": 2650,
+        "large": 3520
+      }
+    },
+    {
+      "name": "a size the change leaves out keeps today's price",
+      "config": {
+        "oneRateCents": {
+          "xsmall": 1340,
+          "small": 1955,
+          "medium": 2435,
+          "large": 3205
+        },
+        "nextOneRateCents": {
+          "startsAtMs": 1800259200000,
+          "cents": {
+            "small": 2130
+          }
+        }
+      },
+      "nowMs": 1800259200001,
+      "expect": {
+        "xsmall": 1340,
+        "small": 2130,
+        "medium": 2435,
+        "large": 3205
+      }
+    },
+    {
+      "name": "a zero or negative new price keeps today's price, never free",
+      "config": {
+        "oneRateCents": {
+          "xsmall": 1340,
+          "small": 1955,
+          "medium": 2435,
+          "large": 3205
+        },
+        "nextOneRateCents": {
+          "startsAtMs": 1800259200000,
+          "cents": {
+            "small": 0,
+            "medium": -5,
+            "large": 3520
+          }
+        }
+      },
+      "nowMs": 1800259200001,
+      "expect": {
+        "xsmall": 1340,
+        "small": 1955,
+        "medium": 2435,
+        "large": 3520
+      }
+    },
+    {
+      "name": "a size not priced today can start with the change",
+      "config": {
+        "oneRateCents": {
+          "small": 1955
+        },
+        "nextOneRateCents": {
+          "startsAtMs": 1800259200000,
+          "cents": {
+            "xsmall": 1460
+          }
+        }
+      },
+      "nowMs": 1800259200001,
+      "expect": {
+        "xsmall": 1460,
+        "small": 1955
+      }
+    },
+    {
+      "name": "a change with no start is ignored",
+      "config": {
+        "oneRateCents": {
+          "xsmall": 1340,
+          "small": 1955,
+          "medium": 2435,
+          "large": 3205
+        },
+        "nextOneRateCents": {
+          "cents": {
+            "small": 2130
+          }
+        }
+      },
+      "nowMs": 1800259200001,
+      "expect": {
+        "xsmall": 1340,
+        "small": 1955,
+        "medium": 2435,
+        "large": 3205
+      }
+    },
+    {
+      "name": "a malformed change is ignored",
+      "config": {
+        "oneRateCents": {
+          "xsmall": 1340,
+          "small": 1955,
+          "medium": 2435,
+          "large": 3205
+        },
+        "nextOneRateCents": "nope"
+      },
+      "nowMs": 1800259200001,
+      "expect": {
+        "xsmall": 1340,
+        "small": 1955,
+        "medium": 2435,
+        "large": 3205
+      }
+    },
+    {
+      "name": "a change whose prices are malformed is ignored",
+      "config": {
+        "oneRateCents": {
+          "xsmall": 1340,
+          "small": 1955,
+          "medium": 2435,
+          "large": 3205
+        },
+        "nextOneRateCents": {
+          "startsAtMs": 1800259200000,
+          "cents": "nope"
+        }
+      },
+      "nowMs": 1800259200001,
+      "expect": {
+        "xsmall": 1340,
+        "small": 1955,
+        "medium": 2435,
+        "large": 3205
       }
     }
   ]

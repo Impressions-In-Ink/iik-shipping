@@ -114,6 +114,30 @@ test("priceTableFromConfig tolerates a missing or malformed doc", () => {
   assert.deepEqual(priceTableFromConfig({oneRateCents: "nope"}), {});
 });
 
+// ── A price change with a start date ─────────────────────────────────────────
+test("the fixture carries price-change cases", () => {
+  assert.ok(fixture.priceChangeCases.length > 0);
+});
+
+for (const vector of fixture.priceChangeCases) {
+  test(`price change: ${vector.name}`, () => {
+    assert.deepEqual(
+        priceTableFromConfig(vector.config, vector.nowMs), vector.expect);
+  });
+}
+
+test("the clock is used when no instant is passed", () => {
+  const config = (startsAtMs) => ({
+    oneRateCents: {small: 1955},
+    nextOneRateCents: {startsAtMs, cents: {small: 2130}},
+  });
+  const hour = 60 * 60 * 1000;
+  assert.deepEqual(
+      priceTableFromConfig(config(Date.now() - hour)), {small: 2130});
+  assert.deepEqual(
+      priceTableFromConfig(config(Date.now() + hour)), {small: 1955});
+});
+
 // ── Preset helpers (mirrors of the Dart model's derived getters) ──────────────
 test("unitWeightLbs divides the per-thousand figure", () => {
   assert.ok(Math.abs(unitWeightLbs({weightLbsPerThousand: 5.5}) - 0.0055) <
@@ -135,13 +159,15 @@ test("canPlanOneRate requires a weight, a capacity, and FedEx packaging", () => 
       {weightLbsPerThousand: 5, unitsPerSmallBox: 0}), false,
   "a zero capacity is not a usable box");
   assert.equal(canPlanOneRate(null), false);
+  assert.equal(canPlanOneRate(presets.xsmallHeavy), true,
+      "an extra small capacity alone is enough to plan with");
 });
 
 // ── Contract constants shared with Dart ──────────────────────────────────────
 test("blocker vocabulary and size list match the Dart enums", () => {
   // The fixture asserts on these strings; a rename on one side only would
   // silently stop matching.
-  assert.deepEqual(BOX_SIZES, ["small", "medium", "large"]);
+  assert.deepEqual(BOX_SIZES, ["xsmall", "small", "medium", "large"]);
   assert.deepEqual(BLOCKERS, [
     "missingPreset",
     "unknownPreset",
@@ -153,6 +179,7 @@ test("blocker vocabulary and size list match the Dart enums", () => {
     "invalidQuantity",
   ]);
   assert.deepEqual(API_PACKAGING_TYPE, {
+    xsmall: "FEDEX_EXTRA_SMALL_BOX",
     small: "FEDEX_SMALL_BOX",
     medium: "FEDEX_MEDIUM_BOX",
     large: "FEDEX_LARGE_BOX",

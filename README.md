@@ -30,7 +30,7 @@ Consumers depend on a **tag**, not a branch, so a deploy can never pick up
 unreviewed changes:
 
 ```bash
-npm install --save "git+https://github.com/Impressions-In-Ink/iik-shipping.git#v1.1.0"
+npm install --save "git+https://github.com/Impressions-In-Ink/iik-shipping.git#v1.3.0"
 ```
 
 ```js
@@ -59,7 +59,7 @@ stop agreeing.
    until the fixtures match.
 4. Bump the version, commit, and tag:
    ```bash
-   git tag v1.2.0 && git push --tags
+   git tag v1.3.0 && git push --tags
    ```
 5. Point **both** consumers at the new tag and redeploy each. Both must be
    updated together — that's the whole point. A logic fix reaching only one of
@@ -75,6 +75,28 @@ stop agreeing.
 - `src/shippingQuote.js` — groups an order's lines by destination and prices each
   one. Destinations that can't be priced come back as explicit gaps with a
   reason, never as a silent fallback charge.
+
+### Box sizes and prices
+
+Four sizes: `xsmall`, `small`, `medium`, `large`. A size is used only when it
+has **both** a price in `config/shipping.oneRateCents` and a capacity on the
+packaging preset (`unitsPerXSmallBox`, `unitsPerSmallBox`, and so on), so
+adding a size changes no quote until both are filled in.
+
+FedEx reprices on a known date. Put the coming prices beside today's and they
+take over on their own:
+
+```js
+{
+  oneRateCents: {xsmall: 1340, small: 1955, medium: 2435, large: 3205},
+  nextOneRateCents: {
+    startsAtMs: 1800259200000, // an instant: midnight at the shop
+    cents: {xsmall: 1460, small: 2130, medium: 2650, large: 3520},
+  },
+}
+```
+
+A size the change leaves out keeps today's price.
 
 Design rationale lives in the file headers; worth reading before changing either
 module.
