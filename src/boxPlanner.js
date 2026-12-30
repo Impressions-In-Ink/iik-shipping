@@ -38,10 +38,11 @@ const FEDEX_BOX_WEIGHT_LIMIT_LBS = 50.0;
 const MAX_BOXES_PER_PLAN = 20;
 
 /** Box sizes, smallest first. Order is load-bearing for the tie-break. */
-const BOX_SIZES = ["small", "medium", "large"];
+const BOX_SIZES = ["xsmall", "small", "medium", "large"];
 
 /** `packagingType` enum values the FedEx Rate/Ship APIs expect. */
 const API_PACKAGING_TYPE = {
+  xsmall: "FEDEX_EXTRA_SMALL_BOX",
   small: "FEDEX_SMALL_BOX",
   medium: "FEDEX_MEDIUM_BOX",
   large: "FEDEX_LARGE_BOX",
@@ -49,6 +50,7 @@ const API_PACKAGING_TYPE = {
 
 /** Capacity field name on a preset doc, per size. */
 const CAPACITY_FIELD = {
+  xsmall: "unitsPerXSmallBox",
   small: "unitsPerSmallBox",
   medium: "unitsPerMediumBox",
   large: "unitsPerLargeBox",
@@ -108,12 +110,13 @@ function canPlanOneRate(preset) {
 }
 
 /**
- * Reads the cents-per-size table from a `config/shipping` document.
- * @param {object} config shipping config doc (or null)
+ * The usable prices in a size -> cents map. Zero, negative and non-numeric
+ * entries are dropped: a missing price means "don't use this box", and must
+ * never read as free.
+ * @param {*} raw size -> cents
  * @return {object} size -> positive cents (missing sizes omitted)
  */
-function priceTableFromConfig(config) {
-  const raw = config && config.oneRateCents;
+function readCents(raw) {
   const out = {};
   if (!raw || typeof raw !== "object") return out;
   for (const size of BOX_SIZES) {
@@ -121,6 +124,33 @@ function priceTableFromConfig(config) {
     if (typeof v === "number" && v > 0) out[size] = Math.trunc(v);
   }
   return out;
+}
+
+/**
+ * Reads the cents-per-size table from a `config/shipping` document.
+ *
+ * FedEx reprices on a known date, so the document can hold the coming prices
+ * beside today's: `nextOneRateCents: {startsAtMs, cents}`. They take over on
+ * their own from that instant. The start is an instant, not a date, so every
+ * reader switches together whatever its time zone; the editor is what turns
+ * "January 18" into midnight at the shop.
+ *
+ * Size by size: one the change leaves out keeps today's price, so a half
+ * filled-in change can't switch a box off.
+ *
+ * @param {object} config shipping config doc (or null)
+ * @param {number} [nowMs] the instant to price at; now when omitted
+ * @return {object} size -> positive cents (missing sizes omitted)
+ */
+function priceTableFromConfig(config, nowMs = Date.now()) {
+  const today = readCents(config && config.oneRateCents);
+  const next = config && config.nextOneRateCents;
+  if (!next || typeof next !== "object" ||
+      typeof next.startsAtMs !== "number" ||
+      !Number.isFinite(next.startsAtMs) || nowMs < next.startsAtMs) {
+    return today;
+  }
+  return {...today, ...readCents(next.cents)};
 }
 
 /** @param {number} a numerator @param {number} b divisor @return {number} ceil */
@@ -137,7 +167,7 @@ function round1(v) {
  * Cheapest box mix covering `quantity`.
  *
  * Covering problem, not exact change: one bigger box may legitimately beat
- * several small ones. Exhaustive over a tiny space (≤3 sizes, ≤MAX boxes), so
+ * several small ones. Exhaustive over a tiny space (≤4 sizes, ≤MAX boxes), so
  * it is optimal where a greedy cost-per-unit pass is not — greedy picks 2
  * medium over 1 large for 5,000 cards whenever the large box is the cheaper
  * cover. Ties: fewer boxes, then larger boxes, keeping the result deterministic
