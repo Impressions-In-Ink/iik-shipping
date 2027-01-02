@@ -13,9 +13,16 @@
     "blocker order.",
     "",
     "POOLING: lines sharing a packaging preset are summed and planned once —",
-    "cart lines are how an order is priced, not how it is packed. Lines with",
-    "DIFFERENT presets still get their own boxes. Pooled boxes are emitted in",
-    "first-appearance order of their preset.",
+    "cart lines are how an order is priced, not how it is packed. Pooled boxes",
+    "are emitted in first-appearance order of their preset.",
+    "",
+    "SHARING: lines with DIFFERENT presets get their own boxes unless both",
+    "presets are marked `canShareBox`. Marked ones may go in one box when each",
+    "has a capacity for that size and together they fill no more than 75% of",
+    "it (units over units-per-box, added up). Only the `share...` presets are",
+    "marked, so every case written before sharing still holds.",
+    "`expect.labels` and `expect.weightsLbs`, where given, are each box's pack",
+    "slip label and weight, in the order of `boxes`.",
     "",
     "EXTRA SMALL BOX: a size is used only when it has BOTH a price and a",
     "capacity on the preset. The first presets above have no extra small",
@@ -107,6 +114,84 @@
       "unitsPerXSmallBox": 1000,
       "weightLbsPerThousand": 100,
       "ownPackagingOnly": false
+    },
+    "shareCard": {
+      "id": "shareCard",
+      "name": "Flat card that may share a box",
+      "isActive": true,
+      "unitsPerXSmallBox": 500,
+      "unitsPerSmallBox": 2000,
+      "unitsPerMediumBox": 4000,
+      "unitsPerLargeBox": 8000,
+      "weightLbsPerThousand": 4,
+      "ownPackagingOnly": false,
+      "canShareBox": true
+    },
+    "sharePostcard": {
+      "id": "sharePostcard",
+      "name": "Postcard that may share a box",
+      "isActive": true,
+      "unitsPerXSmallBox": 200,
+      "unitsPerSmallBox": 500,
+      "unitsPerMediumBox": 1000,
+      "unitsPerLargeBox": 2000,
+      "weightLbsPerThousand": 10,
+      "ownPackagingOnly": false,
+      "canShareBox": true
+    },
+    "shareRackCard": {
+      "id": "shareRackCard",
+      "name": "Rack card that may share a box",
+      "isActive": true,
+      "unitsPerSmallBox": 400,
+      "unitsPerMediumBox": 800,
+      "unitsPerLargeBox": 1600,
+      "weightLbsPerThousand": 15,
+      "ownPackagingOnly": false,
+      "canShareBox": true
+    },
+    "shareHanger": {
+      "id": "shareHanger",
+      "name": "Door hanger that may share a box",
+      "isActive": true,
+      "unitsPerSmallBox": 400,
+      "unitsPerMediumBox": 800,
+      "unitsPerLargeBox": 1600,
+      "weightLbsPerThousand": 20,
+      "ownPackagingOnly": false,
+      "canShareBox": true
+    },
+    "shareSheet": {
+      "id": "shareSheet",
+      "name": "Flat sheet too big for the small boxes, may share a box",
+      "isActive": true,
+      "unitsPerMediumBox": 250,
+      "unitsPerLargeBox": 500,
+      "weightLbsPerThousand": 60,
+      "ownPackagingOnly": false,
+      "canShareBox": true
+    },
+    "shareBooklet": {
+      "id": "shareBooklet",
+      "name": "Heavy booklet that may share a box",
+      "isActive": true,
+      "unitsPerSmallBox": 100,
+      "unitsPerMediumBox": 250,
+      "unitsPerLargeBox": 500,
+      "weightLbsPerThousand": 150,
+      "ownPackagingOnly": false,
+      "canShareBox": true
+    },
+    "shareHeavyCard": {
+      "id": "shareHeavyCard",
+      "name": "Heavy card that may share a box",
+      "isActive": true,
+      "unitsPerSmallBox": 1000,
+      "unitsPerMediumBox": 2000,
+      "unitsPerLargeBox": 4000,
+      "weightLbsPerThousand": 25,
+      "ownPackagingOnly": false,
+      "canShareBox": true
     }
   },
   "cases": [
@@ -1040,6 +1125,529 @@
         ],
         "totalCents": 2680,
         "blockers": []
+      }
+    },
+    {
+      "name": "a matching set of four products shares one box",
+      "lines": [
+        {
+          "presetId": "shareCard",
+          "quantity": 250,
+          "label": "Cards"
+        },
+        {
+          "presetId": "sharePostcard",
+          "quantity": 250,
+          "label": "Postcards, 4 x 6 in"
+        },
+        {
+          "presetId": "shareRackCard",
+          "quantity": 200,
+          "label": "Rack cards"
+        },
+        {
+          "presetId": "shareHanger",
+          "quantity": 100,
+          "label": "Door hangers"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "medium",
+            800
+          ]
+        ],
+        "labels": [
+          "250 Cards; 250 Postcards, 4 x 6 in; 200 Rack cards; 100 Door hangers"
+        ],
+        "weightsLbs": [
+          8.5
+        ],
+        "totalCents": 2435,
+        "blockers": []
+      }
+    },
+    {
+      "name": "a shared box may be filled right up to the margin",
+      "lines": [
+        {
+          "presetId": "sharePostcard",
+          "quantity": 250,
+          "label": "Postcards, 4 x 6 in"
+        },
+        {
+          "presetId": "shareCard",
+          "quantity": 500,
+          "label": "Cards"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "small",
+            750
+          ]
+        ],
+        "labels": [
+          "250 Postcards, 4 x 6 in; 500 Cards"
+        ],
+        "totalCents": 1955,
+        "blockers": []
+      }
+    },
+    {
+      "name": "one piece past the margin moves the set up a size",
+      "lines": [
+        {
+          "presetId": "sharePostcard",
+          "quantity": 250,
+          "label": "Postcards, 4 x 6 in"
+        },
+        {
+          "presetId": "shareCard",
+          "quantity": 501,
+          "label": "Cards"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "medium",
+            751
+          ]
+        ],
+        "totalCents": 2435,
+        "blockers": []
+      }
+    },
+    {
+      "name": "a set that only just fits the large box",
+      "lines": [
+        {
+          "presetId": "sharePostcard",
+          "quantity": 1000,
+          "label": "Postcards, 4 x 6 in"
+        },
+        {
+          "presetId": "shareRackCard",
+          "quantity": 400,
+          "label": "Rack cards"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "large",
+            1400
+          ]
+        ],
+        "totalCents": 3000,
+        "blockers": []
+      }
+    },
+    {
+      "name": "a set that only just doesn't keeps two boxes",
+      "lines": [
+        {
+          "presetId": "sharePostcard",
+          "quantity": 1000,
+          "label": "Postcards, 4 x 6 in"
+        },
+        {
+          "presetId": "shareRackCard",
+          "quantity": 401,
+          "label": "Rack cards"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "medium",
+            1000
+          ],
+          [
+            "medium",
+            401
+          ]
+        ],
+        "labels": [
+          "Postcards, 4 x 6 in",
+          "Rack cards"
+        ],
+        "totalCents": 4870,
+        "blockers": []
+      }
+    },
+    {
+      "name": "a flat sheet rules out the small boxes for everything in with it",
+      "lines": [
+        {
+          "presetId": "shareSheet",
+          "quantity": 50,
+          "label": "Sheets"
+        },
+        {
+          "presetId": "shareCard",
+          "quantity": 250,
+          "label": "Cards"
+        },
+        {
+          "presetId": "sharePostcard",
+          "quantity": 100,
+          "label": "Postcards, 4 x 6 in"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "medium",
+            400
+          ]
+        ],
+        "labels": [
+          "50 Sheets; 250 Cards; 100 Postcards, 4 x 6 in"
+        ],
+        "totalCents": 2435,
+        "blockers": []
+      }
+    },
+    {
+      "name": "heavy products stay apart when the weight is too much, whatever the room",
+      "lines": [
+        {
+          "presetId": "shareBooklet",
+          "quantity": 200,
+          "label": "Booklets"
+        },
+        {
+          "presetId": "shareHeavyCard",
+          "quantity": 900,
+          "label": "Heavy cards"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "medium",
+            200
+          ],
+          [
+            "small",
+            900
+          ]
+        ],
+        "labels": [
+          "Booklets",
+          "Heavy cards"
+        ],
+        "weightsLbs": [
+          30,
+          22.5
+        ],
+        "totalCents": 4390,
+        "blockers": []
+      }
+    },
+    {
+      "name": "the same heavy products share while they are light enough",
+      "lines": [
+        {
+          "presetId": "shareBooklet",
+          "quantity": 100,
+          "label": "Booklets"
+        },
+        {
+          "presetId": "shareHeavyCard",
+          "quantity": 400,
+          "label": "Heavy cards"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "medium",
+            500
+          ]
+        ],
+        "labels": [
+          "100 Booklets; 400 Heavy cards"
+        ],
+        "weightsLbs": [
+          25
+        ],
+        "totalCents": 2435,
+        "blockers": []
+      }
+    },
+    {
+      "name": "a product whose preset isn't marked keeps its own box",
+      "lines": [
+        {
+          "presetId": "shareCard",
+          "quantity": 250,
+          "label": "Cards"
+        },
+        {
+          "presetId": "bc14",
+          "quantity": 250,
+          "label": "Unmarked cards"
+        },
+        {
+          "presetId": "sharePostcard",
+          "quantity": 100,
+          "label": "Postcards, 4 x 6 in"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "small",
+            350
+          ],
+          [
+            "small",
+            250
+          ]
+        ],
+        "labels": [
+          "250 Cards; 100 Postcards, 4 x 6 in",
+          "Unmarked cards"
+        ],
+        "totalCents": 3910,
+        "blockers": []
+      }
+    },
+    {
+      "name": "a big run keeps its full boxes and shares only its last",
+      "lines": [
+        {
+          "presetId": "shareCard",
+          "quantity": 9000,
+          "label": "Cards"
+        },
+        {
+          "presetId": "sharePostcard",
+          "quantity": 100,
+          "label": "Postcards, 4 x 6 in"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "large",
+            8000
+          ],
+          [
+            "small",
+            1100
+          ]
+        ],
+        "labels": [
+          "Cards",
+          "1000 Cards; 100 Postcards, 4 x 6 in"
+        ],
+        "totalCents": 4955,
+        "blockers": []
+      }
+    },
+    {
+      "name": "the cheapest grouping wins, not the first that fits",
+      "lines": [
+        {
+          "presetId": "shareCard",
+          "quantity": 4000,
+          "label": "Cards"
+        },
+        {
+          "presetId": "sharePostcard",
+          "quantity": 250,
+          "label": "Postcards, 4 x 6 in"
+        },
+        {
+          "presetId": "shareRackCard",
+          "quantity": 200,
+          "label": "Rack cards"
+        },
+        {
+          "presetId": "shareHanger",
+          "quantity": 200,
+          "label": "Door hangers"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "medium",
+            4000
+          ],
+          [
+            "medium",
+            650
+          ]
+        ],
+        "labels": [
+          "Cards",
+          "250 Postcards, 4 x 6 in; 200 Rack cards; 200 Door hangers"
+        ],
+        "totalCents": 4870,
+        "blockers": []
+      }
+    },
+    {
+      "name": "two cheap boxes stay two when one bigger box costs more",
+      "prices": {
+        "oneRateCents": {
+          "small": 1000,
+          "medium": 2500,
+          "large": 3000
+        }
+      },
+      "lines": [
+        {
+          "presetId": "sharePostcard",
+          "quantity": 400,
+          "label": "Postcards, 4 x 6 in"
+        },
+        {
+          "presetId": "shareCard",
+          "quantity": 500,
+          "label": "Cards"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "small",
+            400
+          ],
+          [
+            "small",
+            500
+          ]
+        ],
+        "totalCents": 2000,
+        "blockers": []
+      }
+    },
+    {
+      "name": "small runs share an extra small box once it has a price",
+      "prices": {
+        "oneRateCents": {
+          "xsmall": 1340,
+          "small": 1955,
+          "medium": 2435,
+          "large": 3000
+        }
+      },
+      "lines": [
+        {
+          "presetId": "shareCard",
+          "quantity": 100,
+          "label": "Cards"
+        },
+        {
+          "presetId": "sharePostcard",
+          "quantity": 100,
+          "label": "Postcards, 4 x 6 in"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "xsmall",
+            200
+          ]
+        ],
+        "totalCents": 1340,
+        "blockers": []
+      }
+    },
+    {
+      "name": "lines on one preset are pooled first, then share",
+      "lines": [
+        {
+          "presetId": "shareCard",
+          "quantity": 250,
+          "label": "Cards for Ann"
+        },
+        {
+          "presetId": "sharePostcard",
+          "quantity": 100,
+          "label": "Postcards, 4 x 6 in"
+        },
+        {
+          "presetId": "shareCard",
+          "quantity": 250,
+          "label": "Cards for Ben"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "small",
+            600
+          ]
+        ],
+        "labels": [
+          "500 Cards for Ann +1 more; 100 Postcards, 4 x 6 in"
+        ],
+        "totalCents": 1955,
+        "blockers": []
+      }
+    },
+    {
+      "name": "a product with no name is still counted on a shared box",
+      "lines": [
+        {
+          "presetId": "shareCard",
+          "quantity": 250
+        },
+        {
+          "presetId": "sharePostcard",
+          "quantity": 100,
+          "label": "Postcards, 4 x 6 in"
+        }
+      ],
+      "expect": {
+        "boxes": [
+          [
+            "small",
+            350
+          ]
+        ],
+        "labels": [
+          "250 pieces; 100 Postcards, 4 x 6 in"
+        ],
+        "totalCents": 1955,
+        "blockers": []
+      }
+    },
+    {
+      "name": "a product that can't be planned still blocks the ones that could share",
+      "lines": [
+        {
+          "presetId": "shareCard",
+          "quantity": 250,
+          "label": "Cards"
+        },
+        {
+          "presetId": "sharePostcard",
+          "quantity": 250,
+          "label": "Postcards, 4 x 6 in"
+        },
+        {
+          "presetId": "noWeight",
+          "quantity": 10,
+          "label": "Unweighed"
+        }
+      ],
+      "expect": {
+        "boxes": [],
+        "totalCents": 0,
+        "blockers": [
+          "incompletePreset"
+        ]
       }
     }
   ],
