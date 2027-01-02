@@ -26,6 +26,7 @@ const {
   API_PACKAGING_TYPE,
   FEDEX_BOX_WEIGHT_LIMIT_LBS,
   MAX_BOXES_PER_PLAN,
+  SHARED_BOX_FILL_PERCENT,
 } = require("../src/boxPlanner");
 
 const VECTOR_PATH = path.join(__dirname, "..", "fixtures", "box_plan_vectors.json");
@@ -68,6 +69,16 @@ for (const vector of fixture.cases) {
         vector.expect.boxes.map(([size, units]) => [size, units]),
         `box list mismatch for "${vector.name}"`);
 
+    const {labels, weightsLbs} = vector.expect;
+    if (labels) {
+      assert.deepEqual(plan.boxes.map((b) => b.lineLabel), labels,
+          `pack slip labels mismatch for "${vector.name}"`);
+    }
+    if (weightsLbs) {
+      assert.deepEqual(plan.boxes.map((b) => b.weightLbs), weightsLbs,
+          `weights mismatch for "${vector.name}"`);
+    }
+
     // Invariants every planned vector must satisfy, so a future case can't
     // encode an unshippable plan.
     if (plan.canShipFlatRate) {
@@ -94,6 +105,93 @@ for (const vector of fixture.cases) {
     }
   });
 }
+
+// ── Different products in one box ────────────────────────────────────────────
+const marked = Object.values(presets).filter((p) => p.canShareBox);
+const planOf = (lines, presetsById = presets, maxBoxes) =>
+  planBoxes({lines, presetsById, prices: defaultPrices, maxBoxes});
+
+test("the margin for shared boxes is the one the vectors were written for",
+    () => {
+      assert.equal(SHARED_BOX_FILL_PERCENT, 75);
+    });
+
+test("one product alone is planned the same whether or not it's marked", () => {
+  for (const preset of marked) {
+    const unmarked = {[preset.id]: {...preset, canShareBox: false}};
+    for (const quantity of [1, 99, 100, 101, 400, 401, 2500, 8001, 12345]) {
+      const lines = [{presetId: preset.id, quantity, label: "A"}];
+      assert.deepEqual(planOf(lines), planOf(lines, unmarked),
+          `${quantity} of ${preset.id}`);
+    }
+  }
+});
+
+test("sharing never costs more, never overfills, and ignores line order", () => {
+  let seed = 1;
+  const upTo = (n) => {
+    seed = (seed * 48271) % 2147483647;
+    return 1 + seed % n;
+  };
+  let sharedBoxes = 0;
+  for (let i = 0; i < 500; i++) {
+    const lines = marked.filter(() => upTo(2) === 1).map(({id}) =>
+      ({presetId: id, quantity: upTo(upTo(2) === 1 ? 300 : 3000), label: id}));
+    const plan = planOf(lines);
+
+    const alone = lines.reduce((s, l) => s + planOf([l]).totalCents, 0);
+    assert.ok(plan.totalCents <= alone);
+    assert.equal(planOf([...lines].reverse()).totalCents, plan.totalCents);
+
+    const packed = {};
+    for (const box of plan.boxes) {
+      // A shared box is labelled "250 shareCard; 100 sharePostcard".
+      const shared = box.lineLabel.includes("; ");
+      const contents = shared ?
+        box.lineLabel.split("; ").map((part) => part.split(" ")) :
+        [[box.units, box.lineLabel]];
+      let filled = 0;
+      for (const [units, id] of contents) {
+        packed[id] = (packed[id] || 0) + Number(units);
+        const field = {small: "unitsPerSmallBox", medium: "unitsPerMediumBox",
+          large: "unitsPerLargeBox"}[box.size];
+        filled += Number(units) / presets[id][field];
+      }
+      if (shared) sharedBoxes++;
+      assert.ok(filled <= (shared ? SHARED_BOX_FILL_PERCENT / 100 : 1) + 1e-9);
+      assert.ok(box.weightLbs <= FEDEX_BOX_WEIGHT_LIMIT_LBS);
+    }
+    for (const line of lines) assert.equal(packed[line.presetId], line.quantity);
+  }
+  assert.ok(sharedBoxes > 100, "the carts have to exercise sharing");
+});
+
+test("the box limit counts boxes after sharing", () => {
+  const lines = [
+    {presetId: "shareCard", quantity: 250},
+    {presetId: "sharePostcard", quantity: 250},
+  ];
+  assert.equal(planOf(lines, presets, 1).boxCount, 1);
+
+  const unmarked = {
+    shareCard: presets.shareCard,
+    sharePostcard: {...presets.sharePostcard, canShareBox: false},
+  };
+  assert.deepEqual(planOf(lines, unmarked, 1).blockers, ["exceedsBoxCap"]);
+});
+
+test("only the first ten products in a destination are looked at for sharing",
+    () => {
+      const many = {};
+      for (let i = 1; i <= 12; i++) {
+        many["p" + i] = {unitsPerSmallBox: 1000, weightLbsPerThousand: 5,
+          canShareBox: true};
+      }
+      const lines = Object.keys(many)
+          .map((presetId) => ({presetId, quantity: 10, label: presetId}));
+      assert.deepEqual(
+          planOf(lines, many).boxes.map((b) => b.units), [100, 10, 10]);
+    });
 
 // ── priceTableFromConfig ─────────────────────────────────────────────────────
 test("priceTableFromConfig reads a config/shipping style doc", () => {

@@ -44,6 +44,30 @@
       "isActive": true,
       "unitsPerSmallBox": 1000,
       "ownPackagingOnly": false
+    },
+    "shareCard": {
+      "id": "shareCard",
+      "name": "Flat card that may share a box",
+      "isActive": true,
+      "unitsPerXSmallBox": 500,
+      "unitsPerSmallBox": 2000,
+      "unitsPerMediumBox": 4000,
+      "unitsPerLargeBox": 8000,
+      "weightLbsPerThousand": 4,
+      "ownPackagingOnly": false,
+      "canShareBox": true
+    },
+    "sharePostcard": {
+      "id": "sharePostcard",
+      "name": "Postcard that may share a box",
+      "isActive": true,
+      "unitsPerXSmallBox": 200,
+      "unitsPerSmallBox": 500,
+      "unitsPerMediumBox": 1000,
+      "unitsPerLargeBox": 2000,
+      "weightLbsPerThousand": 10,
+      "ownPackagingOnly": false,
+      "canShareBox": true
     }
   },
   "cases": [
@@ -386,6 +410,43 @@
         "pricedCents": 0,
         "isComplete": false,
         "boxCount": 0
+      }
+    },
+    {
+      "name": "different products share a box at one address, never across two",
+      "lines": [
+        {
+          "packagingPresetId": "shareCard",
+          "quantity": 250,
+          "deliveryLocationId": "loc-a"
+        },
+        {
+          "packagingPresetId": "sharePostcard",
+          "quantity": 100,
+          "deliveryLocationId": "loc-b"
+        },
+        {
+          "packagingPresetId": "sharePostcard",
+          "quantity": 250,
+          "deliveryLocationId": "loc-a"
+        }
+      ],
+      "expect": {
+        "destinations": [
+          {
+            "key": "loc-a",
+            "cents": 1955,
+            "gap": null
+          },
+          {
+            "key": "loc-b",
+            "cents": 1955,
+            "gap": null
+          }
+        ],
+        "pricedCents": 3910,
+        "isComplete": true,
+        "boxCount": 2
       }
     }
   ]

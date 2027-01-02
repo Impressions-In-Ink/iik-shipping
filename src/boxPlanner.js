@@ -24,6 +24,8 @@
  *    capacity is never trusted past the 50 lb ceiling.
  *  - Planning is ALL-OR-NOTHING per destination. A partially planned
  *    destination would be charged flat-rate shipping twice.
+ *  - Different products share a box only when both presets say they can
+ *    (`canShareBox`), and only up to SHARED_BOX_FILL_PERCENT.
  *
  * Pure module: no Firestore, no network, no `admin` import — that's what makes
  * it runnable under `node --test` with no credentials.
@@ -36,6 +38,37 @@ const FEDEX_BOX_WEIGHT_LIMIT_LBS = 50.0;
 
 /** Most boxes one destination's plan may contain before we ask for a manual quote. */
 const MAX_BOXES_PER_PLAN = 20;
+
+/**
+ * How full a box may be planned when different products share it, in percent.
+ *
+ * THE safety margin for shared boxes, and the one place it is set (with
+ * `kSharedBoxFillPercent` in the Dart twin; shared vectors sit on both sides
+ * of it, so the two can't drift apart).
+ *
+ * Why it isn't 100: units-per-box counts a box packed the best way for THAT
+ * piece. Each FedEx box folds into two shapes, and two products in one box
+ * have to agree on a shape, so either may lose some of its room. Worked out in
+ * layers from FedEx's inside measurements, the worst mix of everyday flat
+ * pieces up to 8.5 x 11 in stops fitting at 78% by this count.
+ *
+ * Too low costs a customer a few dollars now and then. Too high costs the shop
+ * a second box nobody paid for. When in doubt, lower it.
+ */
+const SHARED_BOX_FILL_PERCENT = 75;
+
+/**
+ * A full box, in the whole parts its room is counted in. Whole numbers, each
+ * rounded up, so the order the lines come in can't tip a box over the limit.
+ */
+const FULL_BOX = 1000000;
+
+/**
+ * Most products in one destination that are looked at for sharing. Every
+ * grouping of them is tried, so the work grows fast. Any past this keep their
+ * own boxes, which is never too few.
+ */
+const MAX_PRODUCTS_SHARING = 10;
 
 /** Box sizes, smallest first. Order is load-bearing for the tie-break. */
 const BOX_SIZES = ["xsmall", "small", "medium", "large"];
@@ -254,7 +287,8 @@ function cheapestCombination(quantity, sizes, caps, costs, maxBoxes) {
  * @param {string} label product name for pack slips
  * @param {object} prices size -> cents
  * @param {number} maxBoxes ceiling on total boxes
- * @return {object} {boxes, blocker}
+ * @return {object} {boxes, blocker, caps}; caps is size -> units that go in one
+ *   box, for the priced sizes this piece can use
  */
 function planLine(preset, quantity, label, prices, maxBoxes) {
   const unitWeight = unitWeightLbs(preset);
@@ -305,7 +339,7 @@ function planLine(preset, quantity, label, prices, maxBoxes) {
   }
   // Defensive: search says it covers, so leftovers mean the two disagree.
   if (remaining > 0) return {boxes: [], blocker: "exceedsBoxCap"};
-  return {boxes, blocker: null};
+  return {boxes, blocker: null, caps};
 }
 
 /**
@@ -323,6 +357,115 @@ function poolLabel(labels) {
 }
 
 /**
+ * The cheapest single box that takes the last units of every one of `pools`,
+ * or null when none does.
+ *
+ * A size counts only when EVERY product can go in it and together they fill no
+ * more than SHARED_BOX_FILL_PERCENT of it. What each one fills is its units
+ * over its units-per-box, and `caps` already holds that to the 50 lb limit, so
+ * the margin is kept on weight as well as on room.
+ *
+ * @param {Array<object>} pools two or more products, already planned alone
+ * @param {object} prices size -> cents
+ * @return {?object} the box, or null
+ */
+function sharedBox(pools, prices) {
+  const unitsOf = (pool) => pool.boxes.at(-1).units;
+
+  let best = null;
+  for (const size of BOX_SIZES) {
+    if (pools.some((pool) => pool.caps[size] === undefined)) continue;
+    const filled = pools.reduce(
+        (sum, pool) => sum + ceilDiv(unitsOf(pool) * FULL_BOX, pool.caps[size]), 0);
+    if (filled * 100 > SHARED_BOX_FILL_PERCENT * FULL_BOX) continue;
+
+    // At the same price, the bigger box.
+    const priceCents = Math.trunc(prices[size]);
+    if (best === null || priceCents <= best.priceCents) best = {size, priceCents};
+  }
+  if (best === null) return null;
+
+  return {
+    size: best.size,
+    packagingType: API_PACKAGING_TYPE[best.size],
+    units: pools.reduce((sum, pool) => sum + unitsOf(pool), 0),
+    weightLbs: round1(pools.reduce(
+        (sum, pool) => sum + unitsOf(pool) * unitWeightLbs(pool.preset), 0)),
+    priceCents: best.priceCents,
+    // Semicolons, because product names have commas in them.
+    lineLabel: pools
+        .map((pool) => `${unitsOf(pool)} ${poolLabel(pool.labels) || "pieces"}`)
+        .join("; "),
+  };
+}
+
+/**
+ * Puts different products in one box where that is cheaper and they really fit.
+ *
+ * Each product arrives already planned alone, its boxes filled to the top
+ * except the last. The last is the only one with room in it, so it's the only
+ * one a product brings here. Every way of putting those together is tried and
+ * the cheapest kept, so an order never costs more than it would with nothing
+ * shared. Ties: fewer boxes, then the products that come first in the cart.
+ *
+ * @param {Array<object>} pools {preset, labels, boxes, caps} per product, in
+ *   cart order
+ * @param {object} prices size -> cents
+ * @return {Array<object>} every box to ship, a shared one where the first
+ *   product in it comes
+ */
+function shareBoxes(pools, prices) {
+  const sharing = pools
+      .filter((pool) => pool.preset.canShareBox === true)
+      .slice(0, MAX_PRODUCTS_SHARING);
+
+  // A group of products is a number with one bit for each of them.
+  const all = (1 << sharing.length) - 1;
+  const membersOf = (group) => sharing.filter((_, i) => group & (1 << i));
+
+  // The box for each group: its own last one for a product alone.
+  const boxFor = [null];
+  for (let group = 1; group <= all; group++) {
+    const members = membersOf(group);
+    boxFor.push(members.length === 1 ?
+      members[0].boxes.at(-1) : sharedBox(members, prices));
+  }
+
+  // The cheapest way to box each set of products, worked up from the smaller
+  // sets: put its first product in a box, in any company, and the rest are a
+  // smaller set.
+  const best = [{cents: 0, count: 0, group: 0}];
+  for (let set = 1; set <= all; set++) {
+    const first = set & -set;
+    let pick = null;
+    for (let group = first; group <= set; group++) {
+      if ((group & set) !== group || !(group & first)) continue;
+      if (boxFor[group] === null) continue;
+      const rest = best[set - group];
+      const cents = boxFor[group].priceCents + rest.cents;
+      const count = 1 + rest.count;
+      if (pick === null || cents < pick.cents ||
+          (cents === pick.cents && count < pick.count)) {
+        pick = {cents, count, group};
+      }
+    }
+    best.push(pick);
+  }
+
+  // Product -> the box its last units go in, or null when they're in an
+  // earlier product's box.
+  const lastBox = new Map(pools.map((pool) => [pool, pool.boxes.at(-1)]));
+  for (let set = all; set > 0; set -= best[set].group) {
+    const {group} = best[set];
+    membersOf(group).forEach(
+        (pool, i) => lastBox.set(pool, i === 0 ? boxFor[group] : null));
+  }
+
+  return pools.flatMap((pool) =>
+    [...pool.boxes.slice(0, -1), lastBox.get(pool)].filter((box) => box !== null));
+}
+
+/**
  * Plans the boxes for ONE destination.
  *
  * LINES SHARING A PACKAGING PRESET ARE POOLED. Cart lines are how an order is
@@ -332,10 +475,12 @@ function poolLabel(labels) {
  * so summing the quantities and planning once is EXACT — a single-preset
  * destination behaves exactly as it did before.
  *
- * DIFFERENT PRESETS STILL GET THEIR OWN BOXES. Pooling across presets needs a
- * shared volume model that units-per-box does not provide, and guessing it
- * risks quoting one box for a shipment the floor must send as two. Deliberate
- * follow-up, not an oversight.
+ * DIFFERENT PRESETS SHARE A BOX ONLY WHEN BOTH SAY THEY CAN. Units-per-box tells
+ * how much of a box each line takes: 250 of a piece that goes 1,000 to a box is
+ * a quarter of it. Those shares add up for flat pieces that stack in layers,
+ * and for little else, which the numbers can't tell us. So a person marks the
+ * preset (`canShareBox`), and a product whose preset isn't marked keeps its own
+ * boxes. See `shareBoxes`.
  *
  * @param {object} args planner input
  * @param {Array<{presetId: ?string, quantity: number, label: ?string}>}
@@ -363,12 +508,11 @@ function planBoxes({lines, presetsById, prices, maxBoxes}) {
     return result([], new Set());
   }
 
-  const boxes = [];
   const blockers = new Set();
 
-  // presetId -> {preset, quantity, labels}. A Map preserves insertion order,
-  // matching Dart's LinkedHashMap, so both sides emit boxes in the same order
-  // for the same cart.
+  // presetId -> {preset, quantity, labels, boxes, caps}. A Map preserves
+  // insertion order, matching Dart's LinkedHashMap, so both sides emit boxes
+  // in the same order for the same cart.
   const pools = new Map();
 
   for (const line of lines) {
@@ -410,16 +554,14 @@ function planBoxes({lines, presetsById, prices, maxBoxes}) {
   for (const pool of pools.values()) {
     const planned = planLine(
         pool.preset, pool.quantity, poolLabel(pool.labels), prices || {}, cap);
-    if (planned.blocker !== null) {
-      blockers.add(planned.blocker);
-      continue;
-    }
-    boxes.push(...planned.boxes);
+    if (planned.blocker !== null) blockers.add(planned.blocker);
+    pool.boxes = planned.boxes;
+    pool.caps = planned.caps;
   }
+  if (blockers.size > 0) return result([], blockers);
 
-  if (blockers.size === 0 && boxes.length > cap) {
-    blockers.add("exceedsBoxCap");
-  }
+  const boxes = shareBoxes([...pools.values()], prices || {});
+  if (boxes.length > cap) blockers.add("exceedsBoxCap");
   return result(boxes, blockers);
 }
 
@@ -433,4 +575,5 @@ module.exports = {
   API_PACKAGING_TYPE,
   FEDEX_BOX_WEIGHT_LIMIT_LBS,
   MAX_BOXES_PER_PLAN,
+  SHARED_BOX_FILL_PERCENT,
 };
